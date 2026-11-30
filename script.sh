@@ -53,6 +53,10 @@ echo '::endgroup::'
 echo "::group::🐶 Installing reviewdog (${REVIEWDOG_VERSION}) ... https://github.com/reviewdog/reviewdog"
   REVIEWDOG_INSTALL_SCRIPT="${TEMP_PATH}/install-reviewdog.sh"
   curl -sfL https://raw.githubusercontent.com/reviewdog/reviewdog/9b54cccfb4bf2509aef8a3e26899412348b62ce9/install.sh -o "${REVIEWDOG_INSTALL_SCRIPT}"
+  if [[ ! -s "${REVIEWDOG_INSTALL_SCRIPT}" ]]; then
+    echo "Error: failed to download reviewdog install script"
+    exit 1
+  fi
   GITHUB_TOKEN="${INPUT_GITHUB_TOKEN}" sh "${REVIEWDOG_INSTALL_SCRIPT}" -b "${REVIEWDOG_PATH}" "${REVIEWDOG_VERSION}" 2>&1
 echo '::endgroup::'
 
@@ -104,29 +108,16 @@ echo '::group:: Running trivy with reviewdog 🐶 ...'
   # Allow failures now, as reviewdog handles them
   set +Eeuo pipefail
 
-  trivy_flags_args=()
-  if [ -n "${INPUT_TRIVY_FLAGS:-}" ]; then
-    while IFS= read -r -d '' t; do trivy_flags_args+=("$t"); done \
-      < <(printf '%s' "${INPUT_TRIVY_FLAGS}" | xargs printf '%s\0')
-  fi
-
-  trivy_command_args=()
-  if [ -n "${INPUT_TRIVY_COMMAND}" ]; then
-    while IFS= read -r -d '' t; do trivy_command_args+=("$t"); done \
-      < <(printf '%s' "${INPUT_TRIVY_COMMAND}" | xargs printf '%s\0')
-  fi
-
-  trivy_target_args=()
-  if [ -n "${INPUT_TRIVY_TARGET}" ]; then
-    while IFS= read -r -d '' t; do trivy_target_args+=("$t"); done \
-      < <(printf '%s' "${INPUT_TRIVY_TARGET}" | xargs printf '%s\0')
-  fi
-
-  reviewdog_flags_args=()
-  if [ -n "${INPUT_FLAGS}" ]; then
-    while IFS= read -r -d '' t; do reviewdog_flags_args+=("$t"); done \
-      < <(printf '%s' "${INPUT_FLAGS}" | xargs printf '%s\0')
-  fi
+  # Same whitespace split and glob as upstream's unquoted expansions,
+  # without evaluating anything inside the values.
+  # shellcheck disable=SC2086,SC2206
+  trivy_flags_args=(${INPUT_TRIVY_FLAGS:-})
+  # shellcheck disable=SC2086,SC2206
+  trivy_command_args=(${INPUT_TRIVY_COMMAND})
+  # shellcheck disable=SC2086,SC2206
+  trivy_target_args=(${INPUT_TRIVY_TARGET})
+  # shellcheck disable=SC2086,SC2206
+  reviewdog_flags_args=(${INPUT_FLAGS})
 
   "${TRIVY_PATH}/trivy" --format sarif "${trivy_flags_args[@]}" --exit-code 1 "${trivy_command_args[@]}" "${trivy_target_args[@]}" 2> /dev/null \
     |  "${REVIEWDOG_PATH}/reviewdog" -f=sarif \
