@@ -53,6 +53,7 @@ echo '::endgroup::'
 echo "::group::🐶 Installing reviewdog (${REVIEWDOG_VERSION}) ... https://github.com/reviewdog/reviewdog"
   REVIEWDOG_INSTALL_SCRIPT="${TEMP_PATH}/reviewdog-install.sh"
   curl -sfL https://raw.githubusercontent.com/reviewdog/reviewdog/9b54cccfb4bf2509aef8a3e26899412348b62ce9/install.sh -o "${REVIEWDOG_INSTALL_SCRIPT}"
+  test -s "${REVIEWDOG_INSTALL_SCRIPT}"
   GITHUB_TOKEN="${INPUT_GITHUB_TOKEN}" sh "${REVIEWDOG_INSTALL_SCRIPT}" -b "${REVIEWDOG_PATH}" "${REVIEWDOG_VERSION}" 2>&1
 echo '::endgroup::'
 
@@ -104,17 +105,10 @@ echo '::group:: Running trivy with reviewdog 🐶 ...'
   # Allow failures now, as reviewdog handles them
   set +Eeuo pipefail
 
-  trivy_flags=()
-  if [ -n "${INPUT_TRIVY_FLAGS:-}" ]; then
-    while IFS= read -r -d '' t; do trivy_flags+=("$t"); done \
-      < <(printf '%s' "${INPUT_TRIVY_FLAGS}" | xargs printf '%s\0')
-  fi
-
-  reviewdog_flags=()
-  if [ -n "${INPUT_FLAGS:-}" ]; then
-    while IFS= read -r -d '' t; do reviewdog_flags+=("$t"); done \
-      < <(printf '%s' "${INPUT_FLAGS}" | xargs printf '%s\0')
-  fi
+  # shellcheck disable=SC2086
+  trivy_flags=(${INPUT_TRIVY_FLAGS:-})   # same split and glob as upstream's unquoted expansion
+  # shellcheck disable=SC2086
+  reviewdog_flags=(${INPUT_FLAGS:-})     # same split and glob as upstream's unquoted expansion
 
   "${TRIVY_PATH}/trivy" --format sarif "${trivy_flags[@]}" --exit-code 1 "${INPUT_TRIVY_COMMAND}" "${INPUT_TRIVY_TARGET}" 2> /dev/null \
     |  "${REVIEWDOG_PATH}/reviewdog" -f=sarif \
