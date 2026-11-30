@@ -109,8 +109,13 @@ echo '::group:: Running trivy with reviewdog 🐶 ...'
   # Allow failures now, as reviewdog handles them
   set +Eeuo pipefail
 
-  # shellcheck disable=SC2086
-  "${TRIVY_PATH}/trivy" --format sarif ${INPUT_TRIVY_FLAGS:-} --exit-code 1 ${INPUT_TRIVY_COMMAND} ${INPUT_TRIVY_TARGET} 2> /dev/null \
+  # Same whitespace split and glob as upstream's unquoted expansion
+  # shellcheck disable=SC2206
+  trivy_flags=(${INPUT_TRIVY_FLAGS:-})
+  # shellcheck disable=SC2206
+  reviewdog_flags=(${INPUT_FLAGS:-})
+
+  "${TRIVY_PATH}/trivy" --format sarif ${trivy_flags[@]+"${trivy_flags[@]}"} --exit-code 1 "${INPUT_TRIVY_COMMAND}" "${INPUT_TRIVY_TARGET}" 2> /dev/null \
     |  "${REVIEWDOG_PATH}/reviewdog" -f=sarif \
         -name="${INPUT_TOOL_NAME}" \
         -reporter="${INPUT_REPORTER}" \
@@ -118,7 +123,7 @@ echo '::group:: Running trivy with reviewdog 🐶 ...'
         -fail-on-error="${INPUT_FAIL_ON_ERROR}" \
         -fail-level="${INPUT_FAIL_LEVEL}" \
         -filter-mode="${INPUT_FILTER_MODE}" \
-        ${INPUT_FLAGS}
+        ${reviewdog_flags[@]+"${reviewdog_flags[@]}"}
 
   trivy_return="${PIPESTATUS[0]}" reviewdog_return="${PIPESTATUS[1]}" exit_code=$?
   echo "trivy-return-code=${trivy_return}" >> "$GITHUB_OUTPUT"
